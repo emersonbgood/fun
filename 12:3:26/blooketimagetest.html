@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Draw to Unlock</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: #f4f6f9;
+      color: #222;
+      max-width: 900px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+    }
+    h1 {
+      text-align: center;
+      margin-bottom: 1.5rem;
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+    @media (max-width: 700px) {
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+    }
+    .panel {
+      background: #fff;
+      padding: 1rem;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    canvas, #targetPreview {
+      border: 2px solid #333;
+      border-radius: 6px;
+      background: #ffffff;
+      width: 350px;
+      height: 350px;
+      object-fit: contain;
+      touch-action: none;
+    }
+    canvas {
+      cursor: crosshair;
+    }
+    .controls {
+      margin-top: 1rem;
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      padding: 0.6rem 1.2rem;
+      font-size: 1rem;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    #clearBtn {
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    #clearBtn:hover {
+      background: #cbd5e1;
+    }
+    #checkBtn {
+      background: #2563eb;
+      color: white;
+    }
+    #checkBtn:hover {
+      background: #1d4ed8;
+    }
+    #checkBtn:disabled {
+      background: #94a3b8;
+      cursor: not-allowed;
+    }
+    #status {
+      margin-top: 1.25rem;
+      text-align: center;
+      font-weight: 600;
+      min-height: 1.5rem;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Draw to Unlock</h1>
+
+  <div class="workspace">
+    <!-- Target Image Panel -->
+    <div class="panel">
+      <h3>Target Picture</h3>
+      <img id="targetPreview" src="./image.png" alt="Target picture" />
+      <p style="font-size: 0.85rem; color: #555;">Copy the drawing shown above.</p>
+    </div>
+
+    <!-- User Drawing Panel -->
+    <div class="panel">
+      <h3>Your Drawing</h3>
+      <canvas id="drawCanvas" width="350" height="350"></canvas>
+      <div class="controls">
+        <button id="clearBtn">Clear Canvas</button>
+        <button id="checkBtn" disabled>Loading image...</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="status"></div>
+
+  <script>
+    const SECRET_CODE = "75260986245481";
+    const TARGET_IMAGE_PATH = "./image.png";
+    const MATCH_THRESHOLD = 0.65; // 65% similarity required
+
+    const canvas = document.getElementById("drawCanvas");
+    const ctx = canvas.getContext("2d");
+    const targetPreview = document.getElementById("targetPreview");
+    const clearBtn = document.getElementById("clearBtn");
+    const checkBtn = document.getElementById("checkBtn");
+    const statusDiv = document.getElementById("status");
+
+    // Offscreen canvas to process image.png pixels cleanly
+    const targetCanvas = document.createElement("canvas");
+    targetCanvas.width = 350;
+    targetCanvas.height = 350;
+    const tCtx = targetCanvas.getContext("2d");
+
+    function resetCanvas() {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    resetCanvas();
+
+    // Load image.png from the same directory
+    const targetImg = new Image();
+    targetImg.onload = () => {
+      tCtx.fillStyle = "#ffffff";
+      tCtx.fillRect(0, 0, 350, 350);
+
+      // Fit image proportionally inside 350x350 without stretching
+      const scale = Math.min(350 / targetImg.width, 350 / targetImg.height);
+      const w = targetImg.width * scale;
+      const h = targetImg.height * scale;
+      const x = (350 - w) / 2;
+      const y = (350 - h) / 2;
+
+      tCtx.drawImage(targetImg, x, y, w, h);
+      checkBtn.disabled = false;
+      checkBtn.textContent = "Verify Drawing";
+    };
+
+    targetImg.onerror = () => {
+      statusDiv.style.color = "#dc2626";
+      statusDiv.textContent = "Error: Could not find image.png in the same directory.";
+      checkBtn.textContent = "Missing image.png";
+    };
+
+    targetImg.src = TARGET_IMAGE_PATH;
+
+    // Drawing logic (Mouse & Touch)
+    let isDrawing = false;
+
+    function getCoords(e) {
+      const rect = canvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return {
+        x: (clientX - rect.left) * (canvas.width / rect.width),
+        y: (clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
+
+    function startDraw(e) {
+      isDrawing = true;
+      const { x, y } = getCoords(e);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+    }
+
+    function draw(e) {
+      if (!isDrawing) return;
+      e.preventDefault();
+      const { x, y } = getCoords(e);
+      ctx.lineWidth = 8;
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "#000000";
+      ctx.lineTo(x, y);
+      ctx.stroke();
+    }
+
+    function stopDraw() {
+      isDrawing = false;
+      ctx.closePath();
+    }
+
+    canvas.addEventListener("mousedown", startDraw);
+    canvas.addEventListener("mousemove", draw);
+    canvas.addEventListener("mouseup", stopDraw);
+    canvas.addEventListener("mouseleave", stopDraw);
+
+    canvas.addEventListener("touchstart", startDraw, { passive: false });
+    canvas.addEventListener("touchmove", draw, { passive: false });
+    canvas.addEventListener("touchend", stopDraw);
+
+    clearBtn.addEventListener("click", () => {
+      resetCanvas();
+      statusDiv.textContent = "";
+    });
+
+    // Convert image into a 25x25 ink-density grid
+    function getShapeFingerprint(sourceCanvas) {
+      const gridSize = 25;
+      const small = document.createElement("canvas");
+      small.width = gridSize;
+      small.height = gridSize;
+      const sCtx = small.getContext("2d");
+      sCtx.drawImage(sourceCanvas, 0, 0, gridSize, gridSize);
+
+      const imgData = sCtx.getImageData(0, 0, gridSize, gridSize).data;
+      const vector = [];
+      for (let i = 0; i < imgData.length; i += 4) {
+        const brightness = (imgData[i] + imgData[i + 1] + imgData[i + 2]) / (3 * 255);
+        vector.push(1 - brightness);
+      }
+      return vector;
+    }
+
+    // Cosine similarity between target and user drawing
+    function compareShapes(vecA, vecB) {
+      let dot = 0, normA = 0, normB = 0;
+      for (let i = 0; i < vecA.length; i++) {
+        dot += vecA[i] * vecB[i];
+        normA += vecA[i] * vecA[i];
+        normB += vecB[i] * vecB[i];
+      }
+      if (normA === 0 || normB === 0) return 0;
+      return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+    }
+
+    checkBtn.addEventListener("click", () => {
+      const targetVec = getShapeFingerprint(targetCanvas);
+      const userVec = getShapeFingerprint(canvas);
+      const similarity = compareShapes(targetVec, userVec);
+      const percent = Math.round(similarity * 100);
+
+      if (similarity >= MATCH_THRESHOLD) {
+        statusDiv.style.color = "green";
+        statusDiv.textContent = `Match! (${percent}% similar)`;
+        alert(`code is ${SECRET_CODE}`);
+      } else {
+        statusDiv.style.color = "#dc2626";
+        statusDiv.textContent = `Not quite close enough (${percent}% match — need ${Math.round(MATCH_THRESHOLD * 100)}%).`;
+      }
+    });
+  </script>
+</body>
+</html>
