@@ -105,8 +105,8 @@
   <script>
     const SECRET_CODE = "75260986245481";
     const TARGET_IMAGE_PATH = "./image.png";
-    // 0.60 (60%) is ideal when drawing from memory without seeing the picture
-    const MATCH_THRESHOLD = 0.60;
+    // Tuned for thin line drawings drawn from memory (0.38 = 38% overlap after softening)
+    const MATCH_THRESHOLD = 0.38;
 
     const canvas = document.getElementById("drawCanvas");
     const ctx = canvas.getContext("2d");
@@ -128,7 +128,6 @@
       }
     }
 
-    // Size canvas to fill the entire screen cleanly
     function resizeCanvas(preserveDrawing = false) {
       let savedData = null;
       if (preserveDrawing && canvas.width > 0 && canvas.height > 0) {
@@ -145,8 +144,8 @@
     resizeCanvas(false);
     window.addEventListener("resize", () => resizeCanvas(true));
 
-    // Crops whitespace around a drawing and scales it into a centered 28x28 grid
-    // so drawings match regardless of where on the screen or how big they are drawn!
+    // Crops whitespace, scales to a 32x32 grid, and applies a blur so thin lines
+    // have generous position tolerance when drawn freehand
     function extractNormalizedFingerprint(sourceCanvas) {
       const w = sourceCanvas.width;
       const h = sourceCanvas.height;
@@ -156,12 +155,13 @@
       let minX = w, minY = h, maxX = 0, maxY = 0;
       let hasInk = false;
 
-      // Find bounding box of all dark pixels
-      for (let y = 0; y < h; y += 2) {
-        for (let x = 0; x < w; x += 2) {
+      // Scan every pixel for dark ink (supports thin lines and transparent PNGs)
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
           const idx = (y * w + x) * 4;
+          const alpha = data[idx + 3];
           const brightness = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
-          if (brightness < 230) {
+          if (alpha > 50 && brightness < 220) {
             hasInk = true;
             if (x < minX) minX = x;
             if (x > maxX) maxX = x;
@@ -173,43 +173,49 @@
 
       if (!hasInk) return null;
 
-      // Add a small padding around the bounding box
-      const pad = 10;
-      minX = Math.max(0, minX - pad);
-      minY = Math.max(0, minY - pad);
-      maxX = Math.min(w, maxX + pad);
-      maxY = Math.min(h, maxY + pad);
-
       const boxW = Math.max(1, maxX - minX);
       const boxH = Math.max(1, maxY - minY);
 
-      // Draw cropped shape centered into a 28x28 comparison grid
-      const gridSize = 28;
-      const normCanvas = document.createElement("canvas");
-      normCanvas.width = gridSize;
-      normCanvas.height = gridSize;
-      const nCtx = normCanvas.getContext("2d");
+      // Step 1: Draw cropped image onto a 100x100 intermediate canvas with a blur
+      // This turns thin lines into soft "zones" so slightly offset lines still match
+      const midSize = 100;
+      const blurCanvas = document.createElement("canvas");
+      blurCanvas.width = midSize;
+      blurCanvas.height = midSize;
+      const bCtx = blurCanvas.getContext("2d");
 
-      nCtx.fillStyle = "#ffffff";
-      nCtx.fillRect(0, 0, gridSize, gridSize);
+      bCtx.fillStyle = "#ffffff";
+      bCtx.fillRect(0, 0, midSize, midSize);
 
-      const scale = Math.min((gridSize - 4) / boxW, (gridSize - 4) / boxH);
+      const scale = Math.min((midSize - 16) / boxW, (midSize - 16) / boxH);
       const drawW = boxW * scale;
       const drawH = boxH * scale;
-      const offsetX = (gridSize - drawW) / 2;
-      const offsetY = (gridSize - drawH) / 2;
+      const offsetX = (midSize - drawW) / 2;
+      const offsetY = (midSize - drawH) / 2;
 
-      nCtx.drawImage(
+      bCtx.filter = "blur(4px)";
+      bCtx.drawImage(
         sourceCanvas,
         minX, minY, boxW, boxH,
         offsetX, offsetY, drawW, drawH
       );
+      bCtx.filter = "none";
+
+      // Step 2: Downsample the blurred image into a 24x24 comparison grid
+      const gridSize = 24;
+      const normCanvas = document.createElement("canvas");
+      normCanvas.width = gridSize;
+      normCanvas.height = gridSize;
+      const nCtx = normCanvas.getContext("2d");
+      nCtx.drawImage(blurCanvas, 0, 0, gridSize, gridSize);
 
       const normData = nCtx.getImageData(0, 0, gridSize, gridSize).data;
       const vector = [];
       for (let i = 0; i < normData.length; i += 4) {
         const brightness = (normData[i] + normData[i + 1] + normData[i + 2]) / (3 * 255);
-        vector.push(1 - brightness);
+        // Boost faint blurred ink slightly so thin lines carry strong signal
+        const ink = Math.min(1, (1 - brightness) * 2.5);
+        vector.push(ink);
       }
       return vector;
     }
@@ -226,7 +232,7 @@
       return dot / (Math.sqrt(normA) * Math.sqrt(normB));
     }
 
-    // Load hidden image.png in memory only (never added to the page)
+    // Load hidden image.png in memory only
     const hiddenImg = new Image();
     hiddenImg.onload = () => {
       const offscreen = document.createElement("canvas");
@@ -305,10 +311,12 @@
       }
 
       const similarity = compareShapes(targetVector, userVector);
+      const percent = Math.round(similarity * 100);
+
       if (similarity >= MATCH_THRESHOLD) {
         alert(`code is ${SECRET_CODE}`);
       } else {
-        showStatus("Not quite right — clear and try again!");
+        showStatus(`Not quite right (${percent}% match — need ${Math.round(MATCH_THRESHOLD * 100)}%). Try again!`);
       }
     });
   </script>
