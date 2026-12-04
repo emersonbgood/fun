@@ -1,0 +1,51 @@
+<svg xmlns="http://w3.org" viewBox="0 0 800 500" width="800" height="500">
+  <!-- White Background -->
+  <rect width="800" height="500" fill="#ffffff" />
+
+  <!-- Elliptical Orbit Path -->
+  <ellipse cx="400" cy="250" rx="260" ry="150" fill="none" stroke="#000000" stroke-width="3" />
+
+  <!-- Center Sun -->
+  <g id="sun">
+    <!-- Sun Rays (8 rays around the Sun) -->
+    <line x1="400" y1="175" x2="400" y2="195" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+    <line x1="400" y1="305" x2="400" y2="325" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+    <line x1="325" y1="250" x2="345" y2="250" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+    <line x1="455" y1="250" x2="475" y2="250" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+    <line x1="347" y1="197" x2="361" y2="211" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+    <line x1="439" y1="289" x2="453" y2="303" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+    <line x1="453" y1="197" x2="439" y2="211" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+    <line x1="361" y1="289" x2="347" y2="303" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+    
+    <!-- Sun Circle -->
+    <circle cx="400" cy="250" r="42" fill="#ffffff" stroke="#000000" stroke-width="3.5" />
+  </g>
+
+  <!-- Top Earth (Vernal/Autumnal Equinox) -->
+  <g transform="translate(400, 100)">
+    <circle cx="0" cy="0" r="32" fill="#ffffff" stroke="#000000" stroke-width="3" />
+    <!-- 23.5° Tilted Axis Line -->
+    <line x1="-22" y1="48" x2="22" y2="-48" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+  </g>
+
+  <!-- Bottom Earth (Autumnal/Vernal Equinox) -->
+  <g transform="translate(400, 400)">
+    <circle cx="0" cy="0" r="32" fill="#ffffff" stroke="#000000" stroke-width="3" />
+    <!-- 23.5° Tilted Axis Line -->
+    <line x1="-22" y1="48" x2="22" y2="-48" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+  </g>
+
+  <!-- Left Earth (Summer/Winter Solstice) -->
+  <g transform="translate(140, 250)">
+    <circle cx="0" cy="0" r="32" fill="#ffffff" stroke="#000000" stroke-width="3" />
+    <!-- 23.5° Tilted Axis Line -->
+    <line x1="-22" y1="48" x2="22" y2="-48" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+  </g>
+
+  <!-- Right Earth (Winter/Summer Solstice) -->
+  <g transform="translate(660, 250)">
+    <circle cx="0" cy="0" r="32" fill="#ffffff" stroke="#000000" stroke-width="3" />
+    <!-- 23.5° Tilted Axis Line -->
+    <line x1="-22" y1="48" x2="22" y2="-48" stroke="#000000" stroke-width="3" stroke-linecap="round" />
+  </g>
+</svg>
