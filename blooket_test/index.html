@@ -21,7 +21,7 @@ button{padding:12px 22px;font-size:1rem;border:none;border-radius:99px;cursor:po
 <canvas id="c"></canvas>
 <div class="bar"><button id="clr" type="button">Clear</button><button id="chk" type="button">Submit</button></div>
 <script>
-const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 4, THRESHOLD = 0.95;
+const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 4, THRESHOLD = 0.78;
 const c = document.getElementById("c"), ctx = c.getContext("2d"), msg = document.getElementById("msg");
 let strokes = 0, drawing = false, locked = false, lastW = 0;
 
