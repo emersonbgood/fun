@@ -23,7 +23,7 @@ button{padding:11px 22px;font-size:1rem;border:none;border-radius:99px;cursor:po
 <canvas id="draw"></canvas>
 <div class="bar"><button id="clr" type="button">Clear</button><button id="chk" type="button">Submit</button></div>
 <script>
-const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 4;
+const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 5;
 const bg = document.getElementById("bg"), bctx = bg.getContext("2d");
 const c = document.getElementById("draw"), ctx = c.getContext("2d"), msg = document.getElementById("msg");
 let strokes = 0, drawing = false, locked = false;
@@ -46,15 +46,20 @@ function drawBackground() {
   bctx.lineWidth = 4;
   bctx.lineCap = "round";
 
+  // Earth's Orbit
   bctx.beginPath();
   bctx.ellipse(400, 250, 260, 150, 0, 0, Math.PI * 2);
   bctx.stroke();
 
-  const rays = [[400,175,400,195],[400,305,400,325],[325,250,345,250],[455,250,475,250],[347,197,361,211],[439,289,453,303],[453,197,439,211],[361,289,347,303]];
-  rays.forEach(([x1, y1, x2, y2]) => { bctx.beginPath(); bctx.moveTo(x1, y1); bctx.lineTo(x2, y2); bctx.stroke(); });
+  // Sun's Rays only (no center circle)
+  const rays = [
+    {x1:400,y1:175,x2:400,y2:195},{x1:400,y1:305,x2:400,y2:325},
+    {x1:325,y1:250,x2:345,y2:250},{x1:455,y1:250,x2:475,y2:250},
+    {x1:347,y1:197,x2:361,y2:211},{x1:439,y1:289,x2:453,y2:303},
+    {x1:453,y1:197,x2:439,y2:211},{x1:361,y1:289,x2:347,y2:303}
+  ];
+  rays.forEach(r => { bctx.beginPath(); bctx.moveTo(r.x1, r.y1); bctx.lineTo(r.x2, r.y2); bctx.stroke(); });
 
-  bctx.fillStyle = "#fff";
-  bctx.beginPath(); bctx.arc(400, 250, 42, 0, Math.PI * 2); bctx.fill(); bctx.stroke();
   bctx.restore();
 }
 
@@ -98,8 +103,15 @@ function verifyDrawing() {
   norm.getContext("2d").drawImage(c, ox, oy, 800 * s, 500 * s, 0, 0, 800, 500);
 
   const img = norm.getContext("2d").getImageData(0, 0, 800, 500).data;
-  const earthCenters = [[400, 100], [400, 400], [140, 250], [660, 250]];
-  const hits =;
+  // 5 required zones: Center Sun + 4 Earth positions
+  const targets = [
+    {x:400,y:250,r:60},
+    {x:400,y:100,r:75},
+    {x:400,y:400,r:75},
+    {x:140,y:250,r:75},
+    {x:660,y:250,r:75}
+  ];
+  const hits = new Array(5).fill(0);
   let totalInk = 0, outsideInk = 0;
 
   for (let y = 0; y < 500; y += 2) {
@@ -107,9 +119,10 @@ function verifyDrawing() {
       if (img[(y * 800 + x) * 4 + 3] > 80) {
         totalInk++;
         let matched = false;
-        for (let i = 0; i < 4; i++) {
-          const dx = x - earthCenters[i][0], dy = y - earthCenters[i][1];
-          if (dx * dx + dy * dy <= 75 * 75) {
+        for (let i = 0; i < targets.length; i++) {
+          const t = targets.at(i);
+          const dx = x - t.x, dy = y - t.y;
+          if (dx * dx + dy * dy <= t.r * t.r) {
             hits[i]++;
             matched = true;
           }
@@ -125,7 +138,7 @@ function verifyDrawing() {
 document.getElementById("clr").onclick = () => { if (!locked) { ctx.clearRect(0, 0, c.width, c.height); strokes = 0; } };
 document.getElementById("chk").onclick = () => {
   if (locked) return;
-  if (strokes < MIN_STROKES) return fail("Draw all 4 Earths & axes! Reloading...");
+  if (strokes < MIN_STROKES) return fail("Draw the Sun & all 4 Earths! Reloading...");
   verifyDrawing() ? alert("code is " + CODE) : fail("Not quite right! Reloading...");
 };
 </script>
