@@ -12,7 +12,7 @@ canvas{display:block;width:100vw;height:100vh;cursor:crosshair;touch-action:none
 button{padding:10px 18px;font-size:.95rem;border:none;border-radius:99px;cursor:pointer;font-weight:600}
 #clr{background:#f1f5f9;color:#334155}#clr:hover{background:#e2e8f0}
 #chk{background:#2563eb;color:#fff}#chk:hover{background:#1d4ed8}
-#msg{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.85);color:#fff;padding:8px 16px;border-radius:99px;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .2s}
+#msg{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.9);color:#fff;padding:10px 20px;border-radius:99px;font-size:.95rem;opacity:0;pointer-events:none;transition:opacity .2s}
 #msg.on{opacity:1}
 </style>
 </head>
@@ -21,61 +21,77 @@ button{padding:10px 18px;font-size:.95rem;border:none;border-radius:99px;cursor:
 <canvas id="c"></canvas>
 <div class="bar"><button id="clr">Clear</button><button id="chk">Submit</button></div>
 <script>
-const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 5, THRESHOLD = 0.52;
-const SVG = `<svg xmlns="http://w3.org" viewBox="0 0 800 500" width="800" height="500"><rect width="800" height="500" fill="#fff"/><ellipse cx="400" cy="250" rx="260" ry="150" fill="none" stroke="#000" stroke-width="4"/><g stroke="#000" stroke-width="4" stroke-linecap="round"><line x1="400" y1="175" x2="400" y2="195"/><line x1="400" y1="305" x2="400" y2="325"/><line x1="325" y1="250" x2="345" y2="250"/><line x1="455" y1="250" x2="475" y2="250"/><line x1="347" y1="197" x2="361" y2="211"/><line x1="439" y1="289" x2="453" y2="303"/><line x1="453" y1="197" x2="439" y2="211"/><line x1="361" y1="289" x2="347" y2="303"/><circle cx="400" cy="250" r="42" fill="#fff"/></g><g stroke="#000" stroke-width="4" stroke-linecap="round"><g transform="translate(400,100)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(400,400)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(140,250)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(660,250)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g></g></svg>`;
+const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 4, THRESHOLD = 0.68;
+
+// Base starter SVG (Orbit + Sun + Rays) shown when page loads
+const BASE_SVG = `<svg xmlns="http://w3.org" viewBox="0 0 800 500" width="800" height="500"><rect width="800" height="500" fill="#fff"/><ellipse cx="400" cy="250" rx="260" ry="150" fill="none" stroke="#000" stroke-width="4"/><g stroke="#000" stroke-width="4" stroke-linecap="round"><line x1="400" y1="175" x2="400" y2="195"/><line x1="400" y1="305" x2="400" y2="325"/><line x1="325" y1="250" x2="345" y2="250"/><line x1="455" y1="250" x2="475" y2="250"/><line x1="347" y1="197" x2="361" y2="211"/><line x1="439" y1="289" x2="453" y2="303"/><line x1="453" y1="197" x2="439" y2="211"/><line x1="361" y1="289" x2="347" y2="303"/><circle cx="400" cy="250" r="42" fill="#fff"/></g></svg>`;
+
+// Full target SVG (Orbit + Sun + Rays + 4 Tilted Earths)
+const FULL_SVG = `<svg xmlns="http://w3.org" viewBox="0 0 800 500" width="800" height="500"><rect width="800" height="500" fill="#fff"/><ellipse cx="400" cy="250" rx="260" ry="150" fill="none" stroke="#000" stroke-width="4"/><g stroke="#000" stroke-width="4" stroke-linecap="round"><line x1="400" y1="175" x2="400" y2="195"/><line x1="400" y1="305" x2="400" y2="325"/><line x1="325" y1="250" x2="345" y2="250"/><line x1="455" y1="250" x2="475" y2="250"/><line x1="347" y1="197" x2="361" y2="211"/><line x1="439" y1="289" x2="453" y2="303"/><line x1="453" y1="197" x2="439" y2="211"/><line x1="361" y1="289" x2="347" y2="303"/><circle cx="400" cy="250" r="42" fill="#fff"/></g><g stroke="#000" stroke-width="4" stroke-linecap="round"><g transform="translate(400,100)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(400,400)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(140,250)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(660,250)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g></g></svg>`;
 
 const c = document.getElementById("c"), ctx = c.getContext("2d"), msg = document.getElementById("msg");
-let target = null, strokes = 0, drawing = false, timer;
+let baseImg = new Image(), fullImg = new Image(), target = null, strokes = 0, drawing = false, locked = false;
 
-const toast = t => { msg.textContent = t; msg.classList.add("on"); clearTimeout(timer); timer = setTimeout(() => msg.classList.remove("on"), 2500); };
-const resize = (keep = false) => {
-  const img = keep && c.width ? ctx.getImageData(0, 0, c.width, c.height) : null;
-  c.width = innerWidth; c.height = innerHeight;
-  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
-  if (img) ctx.putImageData(img, 0, 0);
+const failAndReload = text => {
+  locked = true;
+  msg.textContent = text;
+  msg.classList.add("on");
+  setTimeout(() => location.reload(), 1200);
 };
-resize(); onresize = () => resize(true);
 
-function analyze(src, isRef) {
-  const w = src.width, h = src.height, d = src.getContext("2d").getImageData(0, 0, w, h).data;
-  let minX = w, minY = h, maxX = 0, maxY = 0, ink = false;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = (y * w + x) * 4;
-    if (d[i+3] > 50 && (d[i] + d[i+1] + d[i+2]) / 3 < 220) {
-      ink = true; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
-    }
-  }
-  if (!ink) return null;
-  const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
-  const b = document.createElement("canvas"); b.width = b.height = 64;
-  const bx = b.getContext("2d"); bx.fillStyle = "#fff"; bx.fillRect(0, 0, 64, 64);
-  const s = Math.min(56 / bw, 56 / bh), dw = bw * s, dh = bh * s;
-  bx.filter = isRef ? "blur(2.4px)" : "blur(1.3px)";
-  bx.drawImage(src, minX, minY, bw, bh, (64 - dw) / 2, (64 - dh) / 2, dw, dh);
-  const g = document.createElement("canvas"); g.width = g.height = 32;
-  g.getContext("2d").drawImage(b, 0, 0, 32, 32);
-  const gd = g.getContext("2d").getImageData(0, 0, 32, 32).data, vec = [];
-  let sum = 0;
-  for (let i = 0; i < gd.length; i += 4) {
-    const v = Math.min(1, (1 - (gd[i] + gd[i+1] + gd[i+2]) / 765) * 2);
-    vec.push(v); sum += v;
-  }
-  return { vec, ratio: bw / bh, density: sum / vec.length };
+// Calculate exact box where the 800x500 SVG fits centered on screen
+function getStage() {
+  const s = Math.min(c.width / 800, c.height / 500);
+  const w = 800 * s, h = 500 * s;
+  return { x: (c.width - w) / 2, y: (c.height - h) / 2, w, h };
 }
 
-const refImg = new Image();
-refImg.onload = () => {
+function drawBase() {
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, c.width, c.height);
+  const st = getStage();
+  if (baseImg.complete && baseImg.naturalWidth) ctx.drawImage(baseImg, st.x, st.y, st.w, st.h);
+}
+
+// Convert the 800x500 stage area into a normalized 48x30 blurred comparison grid
+function analyzeStage(srcCanvas, st, isRef) {
+  const b = document.createElement("canvas"); b.width = 160; b.height = 100;
+  const bx = b.getContext("2d"); bx.fillStyle = "#fff"; bx.fillRect(0, 0, 160, 100);
+  bx.filter = isRef ? "blur(3px)" : "blur(1.8px)";
+  bx.drawImage(srcCanvas, st.x, st.y, st.w, st.h, 0, 0, 160, 100);
+
+  const g = document.createElement("canvas"); g.width = 48; g.height = 30;
+  g.getContext("2d").drawImage(b, 0, 0, 48, 30);
+  const gd = g.getContext("2d").getImageData(0, 0, 48, 30).data, vec = [];
+  let sum = 0;
+  for (let i = 0; i < gd.length; i += 4) {
+    const v = Math.min(1, (1 - (gd[i] + gd[i+1] + gd[i+2]) / 765) * 2.2);
+    vec.push(v); sum += v;
+  }
+  return { vec, density: sum / vec.length };
+}
+
+function init() {
+  c.width = innerWidth; c.height = innerHeight;
+  drawBase();
   const o = document.createElement("canvas"); o.width = 800; o.height = 500;
-  o.getContext("2d").drawImage(refImg, 0, 0);
-  target = analyze(o, true);
-};
-refImg.src = "data:image/svg+xml;base64," + btoa(SVG);
+  o.getContext("2d").drawImage(fullImg, 0, 0);
+  target = analyzeStage(o, { x: 0, y: 0, w: 800, h: 500 }, true);
+}
+
+let loaded = 0;
+const onReady = () => { if (++loaded === 2) init(); };
+baseImg.onload = onReady;
+fullImg.onload = onReady;
+baseImg.src = "data:image/svg+xml;base64," + btoa(BASE_SVG);
+fullImg.src = "data:image/svg+xml;base64," + btoa(FULL_SVG);
+onresize = () => { if (!locked) { c.width = innerWidth; c.height = innerHeight; drawBase(); strokes = 0; } };
 
 const pos = e => ({ x: e.touches ? e.touches[0].clientX : e.clientX, y: e.touches ? e.touches[0].clientY : e.clientY });
-const start = e => { drawing = true; strokes++; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+const start = e => { if (locked) return; drawing = true; strokes++; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
 const move = e => {
-  if (!drawing) return; e.preventDefault(); const p = pos(e);
-  ctx.lineWidth = Math.max(5, Math.min(innerWidth, innerHeight) * .009);
+  if (!drawing || locked) return; e.preventDefault(); const p = pos(e);
+  ctx.lineWidth = Math.max(4, Math.min(innerWidth, innerHeight) * .008);
   ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#000";
   ctx.lineTo(p.x, p.y); ctx.stroke();
 };
@@ -84,16 +100,16 @@ const end = () => { drawing = false; ctx.closePath(); };
 c.onmousedown = start; c.onmousemove = move; c.onmouseup = c.onmouseleave = end;
 c.ontouchstart = start; c.ontouchmove = move; c.ontouchend = end;
 
-document.getElementById("clr").onclick = () => { resize(); strokes = 0; msg.classList.remove("on"); };
+document.getElementById("clr").onclick = () => { if (!locked) { drawBase(); strokes = 0; } };
 document.getElementById("chk").onclick = () => {
-  const u = analyze(c, false);
-  if (!u) return toast("Draw something first!");
-  if (strokes < MIN_STROKES) return toast("Not quite right — missing parts!");
-  if (Math.max(target.ratio / u.ratio, u.ratio / target.ratio) > 1.75 || Math.max(target.density / u.density, u.density / target.density) > 2.4) return toast("Not quite right!");
+  if (locked) return;
+  if (strokes < MIN_STROKES) return failAndReload("Not quite right! Reloading...");
+  const u = analyzeStage(c, getStage(), false);
+  if (u.density > target.density * 1.9) return failAndReload("Too messy! Reloading...");
   let dot = 0, a = 0, b = 0;
   for (let i = 0; i < target.vec.length; i++) { dot += target.vec[i] * u.vec[i]; a += target.vec[i] ** 2; b += u.vec[i] ** 2; }
   const score = dot / (Math.sqrt(a) * Math.sqrt(b));
-  score >= THRESHOLD ? alert("code is " + CODE) : toast("Not quite right — try again!");
+  score >= THRESHOLD ? alert("code is " + CODE) : failAndReload("Not quite right! Reloading...");
 };
 </script>
 </body>
