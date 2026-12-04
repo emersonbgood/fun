@@ -1,324 +1,100 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Draw to Unlock</title>
-  <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-    html, body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #ffffff;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-    #drawCanvas {
-      display: block;
-      width: 100vw;
-      height: 100vh;
-      cursor: crosshair;
-      touch-action: none;
-    }
-    .toolbar {
-      position: fixed;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(255, 255, 255, 0.92);
-      backdrop-filter: blur(8px);
-      padding: 10px 16px;
-      border-radius: 999px;
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-      border: 1px solid #e2e8f0;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      z-index: 10;
-    }
-    button {
-      padding: 10px 18px;
-      font-size: 0.95rem;
-      border: none;
-      border-radius: 999px;
-      cursor: pointer;
-      font-weight: 600;
-      white-space: nowrap;
-      transition: transform 0.1s, background 0.2s;
-    }
-    button:active {
-      transform: scale(0.97);
-    }
-    #clearBtn {
-      background: #f1f5f9;
-      color: #334155;
-    }
-    #clearBtn:hover {
-      background: #e2e8f0;
-    }
-    #checkBtn {
-      background: #2563eb;
-      color: #ffffff;
-    }
-    #checkBtn:hover {
-      background: #1d4ed8;
-    }
-    #checkBtn:disabled {
-      background: #94a3b8;
-      cursor: not-allowed;
-    }
-    #status {
-      position: fixed;
-      top: 18px;
-      left: 50%;
-      transform: translateX(-50%);
-      background: rgba(15, 23, 42, 0.85);
-      color: #ffffff;
-      padding: 8px 16px;
-      border-radius: 999px;
-      font-size: 0.9rem;
-      font-weight: 500;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.25s;
-      z-index: 10;
-    }
-    #status.visible {
-      opacity: 1;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Draw to Unlock</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:100%;height:100%;overflow:hidden;background:#fff;font-family:system-ui,sans-serif}
+canvas{display:block;width:100vw;height:100vh;cursor:crosshair;touch-action:none}
+.bar{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.92);padding:10px 16px;border-radius:99px;box-shadow:0 4px 20px rgba(0,0,0,.15);border:1px solid #e2e8f0;display:flex;gap:10px;z-index:10}
+button{padding:10px 18px;font-size:.95rem;border:none;border-radius:99px;cursor:pointer;font-weight:600}
+#clr{background:#f1f5f9;color:#334155}#clr:hover{background:#e2e8f0}
+#chk{background:#2563eb;color:#fff}#chk:hover{background:#1d4ed8}
+#msg{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.85);color:#fff;padding:8px 16px;border-radius:99px;font-size:.9rem;opacity:0;pointer-events:none;transition:opacity .2s}
+#msg.on{opacity:1}
+</style>
 </head>
 <body>
+<div id="msg"></div>
+<canvas id="c"></canvas>
+<div class="bar"><button id="clr">Clear</button><button id="chk">Submit</button></div>
+<script>
+const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 5, THRESHOLD = 0.52;
+const SVG = `<svg xmlns="http://w3.org" viewBox="0 0 800 500" width="800" height="500"><rect width="800" height="500" fill="#fff"/><ellipse cx="400" cy="250" rx="260" ry="150" fill="none" stroke="#000" stroke-width="4"/><g stroke="#000" stroke-width="4" stroke-linecap="round"><line x1="400" y1="175" x2="400" y2="195"/><line x1="400" y1="305" x2="400" y2="325"/><line x1="325" y1="250" x2="345" y2="250"/><line x1="455" y1="250" x2="475" y2="250"/><line x1="347" y1="197" x2="361" y2="211"/><line x1="439" y1="289" x2="453" y2="303"/><line x1="453" y1="197" x2="439" y2="211"/><line x1="361" y1="289" x2="347" y2="303"/><circle cx="400" cy="250" r="42" fill="#fff"/></g><g stroke="#000" stroke-width="4" stroke-linecap="round"><g transform="translate(400,100)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(400,400)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(140,250)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(660,250)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g></g></svg>`;
 
-  <div id="status"></div>
-  <canvas id="drawCanvas"></canvas>
+const c = document.getElementById("c"), ctx = c.getContext("2d"), msg = document.getElementById("msg");
+let target = null, strokes = 0, drawing = false, timer;
 
-  <div class="toolbar">
-    <button id="clearBtn">Clear</button>
-    <button id="checkBtn" disabled>Loading...</button>
-  </div>
+const toast = t => { msg.textContent = t; msg.classList.add("on"); clearTimeout(timer); timer = setTimeout(() => msg.classList.remove("on"), 2500); };
+const resize = (keep = false) => {
+  const img = keep && c.width ? ctx.getImageData(0, 0, c.width, c.height) : null;
+  c.width = innerWidth; c.height = innerHeight;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+  if (img) ctx.putImageData(img, 0, 0);
+};
+resize(); onresize = () => resize(true);
 
-  <script>
-    const SECRET_CODE = "75260986245481";
-    const TARGET_IMAGE_PATH = "./image.png";
-    // Tuned for thin line drawings drawn from memory (0.38 = 38% overlap after softening)
-    const MATCH_THRESHOLD = 0.38;
-
-    const canvas = document.getElementById("drawCanvas");
-    const ctx = canvas.getContext("2d");
-    const clearBtn = document.getElementById("clearBtn");
-    const checkBtn = document.getElementById("checkBtn");
-    const statusDiv = document.getElementById("status");
-
-    let targetVector = null;
-    let statusTimer = null;
-
-    function showStatus(msg, duration = 3000) {
-      statusDiv.textContent = msg;
-      statusDiv.classList.add("visible");
-      clearTimeout(statusTimer);
-      if (duration > 0) {
-        statusTimer = setTimeout(() => {
-          statusDiv.classList.remove("visible");
-        }, duration);
-      }
+function analyze(src, isRef) {
+  const w = src.width, h = src.height, d = src.getContext("2d").getImageData(0, 0, w, h).data;
+  let minX = w, minY = h, maxX = 0, maxY = 0, ink = false;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    if (d[i+3] > 50 && (d[i] + d[i+1] + d[i+2]) / 3 < 220) {
+      ink = true; if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y;
     }
+  }
+  if (!ink) return null;
+  const bw = Math.max(1, maxX - minX), bh = Math.max(1, maxY - minY);
+  const b = document.createElement("canvas"); b.width = b.height = 64;
+  const bx = b.getContext("2d"); bx.fillStyle = "#fff"; bx.fillRect(0, 0, 64, 64);
+  const s = Math.min(56 / bw, 56 / bh), dw = bw * s, dh = bh * s;
+  bx.filter = isRef ? "blur(2.4px)" : "blur(1.3px)";
+  bx.drawImage(src, minX, minY, bw, bh, (64 - dw) / 2, (64 - dh) / 2, dw, dh);
+  const g = document.createElement("canvas"); g.width = g.height = 32;
+  g.getContext("2d").drawImage(b, 0, 0, 32, 32);
+  const gd = g.getContext("2d").getImageData(0, 0, 32, 32).data, vec = [];
+  let sum = 0;
+  for (let i = 0; i < gd.length; i += 4) {
+    const v = Math.min(1, (1 - (gd[i] + gd[i+1] + gd[i+2]) / 765) * 2);
+    vec.push(v); sum += v;
+  }
+  return { vec, ratio: bw / bh, density: sum / vec.length };
+}
 
-    function resizeCanvas(preserveDrawing = false) {
-      let savedData = null;
-      if (preserveDrawing && canvas.width > 0 && canvas.height > 0) {
-        savedData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      }
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      if (savedData) {
-        ctx.putImageData(savedData, 0, 0);
-      }
-    }
-    resizeCanvas(false);
-    window.addEventListener("resize", () => resizeCanvas(true));
+const refImg = new Image();
+refImg.onload = () => {
+  const o = document.createElement("canvas"); o.width = 800; o.height = 500;
+  o.getContext("2d").drawImage(refImg, 0, 0);
+  target = analyze(o, true);
+};
+refImg.src = "data:image/svg+xml;base64," + btoa(SVG);
 
-    // Crops whitespace, scales to a 32x32 grid, and applies a blur so thin lines
-    // have generous position tolerance when drawn freehand
-    function extractNormalizedFingerprint(sourceCanvas) {
-      const w = sourceCanvas.width;
-      const h = sourceCanvas.height;
-      const sCtx = sourceCanvas.getContext("2d");
-      const data = sCtx.getImageData(0, 0, w, h).data;
+const pos = e => ({ x: e.touches ? e.touches[0].clientX : e.clientX, y: e.touches ? e.touches[0].clientY : e.clientY });
+const start = e => { drawing = true; strokes++; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+const move = e => {
+  if (!drawing) return; e.preventDefault(); const p = pos(e);
+  ctx.lineWidth = Math.max(5, Math.min(innerWidth, innerHeight) * .009);
+  ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#000";
+  ctx.lineTo(p.x, p.y); ctx.stroke();
+};
+const end = () => { drawing = false; ctx.closePath(); };
 
-      let minX = w, minY = h, maxX = 0, maxY = 0;
-      let hasInk = false;
+c.onmousedown = start; c.onmousemove = move; c.onmouseup = c.onmouseleave = end;
+c.ontouchstart = start; c.ontouchmove = move; c.ontouchend = end;
 
-      // Scan every pixel for dark ink (supports thin lines and transparent PNGs)
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const idx = (y * w + x) * 4;
-          const alpha = data[idx + 3];
-          const brightness = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
-          if (alpha > 50 && brightness < 220) {
-            hasInk = true;
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
-          }
-        }
-      }
-
-      if (!hasInk) return null;
-
-      const boxW = Math.max(1, maxX - minX);
-      const boxH = Math.max(1, maxY - minY);
-
-      // Step 1: Draw cropped image onto a 100x100 intermediate canvas with a blur
-      // This turns thin lines into soft "zones" so slightly offset lines still match
-      const midSize = 100;
-      const blurCanvas = document.createElement("canvas");
-      blurCanvas.width = midSize;
-      blurCanvas.height = midSize;
-      const bCtx = blurCanvas.getContext("2d");
-
-      bCtx.fillStyle = "#ffffff";
-      bCtx.fillRect(0, 0, midSize, midSize);
-
-      const scale = Math.min((midSize - 16) / boxW, (midSize - 16) / boxH);
-      const drawW = boxW * scale;
-      const drawH = boxH * scale;
-      const offsetX = (midSize - drawW) / 2;
-      const offsetY = (midSize - drawH) / 2;
-
-      bCtx.filter = "blur(4px)";
-      bCtx.drawImage(
-        sourceCanvas,
-        minX, minY, boxW, boxH,
-        offsetX, offsetY, drawW, drawH
-      );
-      bCtx.filter = "none";
-
-      // Step 2: Downsample the blurred image into a 24x24 comparison grid
-      const gridSize = 24;
-      const normCanvas = document.createElement("canvas");
-      normCanvas.width = gridSize;
-      normCanvas.height = gridSize;
-      const nCtx = normCanvas.getContext("2d");
-      nCtx.drawImage(blurCanvas, 0, 0, gridSize, gridSize);
-
-      const normData = nCtx.getImageData(0, 0, gridSize, gridSize).data;
-      const vector = [];
-      for (let i = 0; i < normData.length; i += 4) {
-        const brightness = (normData[i] + normData[i + 1] + normData[i + 2]) / (3 * 255);
-        // Boost faint blurred ink slightly so thin lines carry strong signal
-        const ink = Math.min(1, (1 - brightness) * 2.5);
-        vector.push(ink);
-      }
-      return vector;
-    }
-
-    function compareShapes(vecA, vecB) {
-      if (!vecA || !vecB) return 0;
-      let dot = 0, normA = 0, normB = 0;
-      for (let i = 0; i < vecA.length; i++) {
-        dot += vecA[i] * vecB[i];
-        normA += vecA[i] * vecA[i];
-        normB += vecB[i] * vecB[i];
-      }
-      if (normA === 0 || normB === 0) return 0;
-      return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-    }
-
-    // Load hidden image.png in memory only
-    const hiddenImg = new Image();
-    hiddenImg.onload = () => {
-      const offscreen = document.createElement("canvas");
-      offscreen.width = hiddenImg.width;
-      offscreen.height = hiddenImg.height;
-      const oCtx = offscreen.getContext("2d");
-      oCtx.fillStyle = "#ffffff";
-      oCtx.fillRect(0, 0, offscreen.width, offscreen.height);
-      oCtx.drawImage(hiddenImg, 0, 0);
-
-      targetVector = extractNormalizedFingerprint(offscreen);
-      checkBtn.disabled = false;
-      checkBtn.textContent = "Submit Drawing";
-    };
-
-    hiddenImg.onerror = () => {
-      showStatus("Error: image.png not found in repository.", 0);
-      checkBtn.textContent = "Unavailable";
-    };
-
-    hiddenImg.src = TARGET_IMAGE_PATH;
-
-    // Drawing controls (Mouse & Touch)
-    let isDrawing = false;
-
-    function getCoords(e) {
-      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      return { x: clientX, y: clientY };
-    }
-
-    function startDraw(e) {
-      isDrawing = true;
-      const { x, y } = getCoords(e);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-    }
-
-    function draw(e) {
-      if (!isDrawing) return;
-      e.preventDefault();
-      const { x, y } = getCoords(e);
-      ctx.lineWidth = Math.max(6, Math.min(window.innerWidth, window.innerHeight) * 0.012);
-      ctx.lineCap = "round";
-      ctx.lineJoin = "round";
-      ctx.strokeStyle = "#000000";
-      ctx.lineTo(x, y);
-      ctx.stroke();
-    }
-
-    function stopDraw() {
-      isDrawing = false;
-      ctx.closePath();
-    }
-
-    canvas.addEventListener("mousedown", startDraw);
-    canvas.addEventListener("mousemove", draw);
-    canvas.addEventListener("mouseup", stopDraw);
-    canvas.addEventListener("mouseleave", stopDraw);
-
-    canvas.addEventListener("touchstart", startDraw, { passive: false });
-    canvas.addEventListener("touchmove", draw, { passive: false });
-    canvas.addEventListener("touchend", stopDraw);
-
-    clearBtn.addEventListener("click", () => {
-      ctx.fillStyle = "#ffffff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      statusDiv.classList.remove("visible");
-    });
-
-    checkBtn.addEventListener("click", () => {
-      const userVector = extractNormalizedFingerprint(canvas);
-      if (!userVector) {
-        showStatus("Draw something first!");
-        return;
-      }
-
-      const similarity = compareShapes(targetVector, userVector);
-      const percent = Math.round(similarity * 100);
-
-      if (similarity >= MATCH_THRESHOLD) {
-        alert(`code is ${SECRET_CODE}`);
-      } else {
-        showStatus(`Not quite right (${percent}% match — need ${Math.round(MATCH_THRESHOLD * 100)}%). Try again!`);
-      }
-    });
-  </script>
+document.getElementById("clr").onclick = () => { resize(); strokes = 0; msg.classList.remove("on"); };
+document.getElementById("chk").onclick = () => {
+  const u = analyze(c, false);
+  if (!u) return toast("Draw something first!");
+  if (strokes < MIN_STROKES) return toast("Not quite right — missing parts!");
+  if (Math.max(target.ratio / u.ratio, u.ratio / target.ratio) > 1.75 || Math.max(target.density / u.density, u.density / target.density) > 2.4) return toast("Not quite right!");
+  let dot = 0, a = 0, b = 0;
+  for (let i = 0; i < target.vec.length; i++) { dot += target.vec[i] * u.vec[i]; a += target.vec[i] ** 2; b += u.vec[i] ** 2; }
+  const score = dot / (Math.sqrt(a) * Math.sqrt(b));
+  score >= THRESHOLD ? alert("code is " + CODE) : toast("Not quite right — try again!");
+};
+</script>
 </body>
 </html>
