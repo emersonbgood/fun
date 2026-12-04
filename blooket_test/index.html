@@ -2,151 +2,129 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Draw to Unlock</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-html,body{width:100%;height:100dvh;overflow:hidden;overscroll-behavior:none;touch-action:none;background:#fff;font-family:system-ui,-apple-system,sans-serif}
-canvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
-.bar{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:rgba(255,255,255,.94);backdrop-filter:blur(8px);padding:10px 16px;border-radius:99px;box-shadow:0 4px 20px rgba(0,0,0,.15);border:1px solid #e2e8f0;display:flex;gap:12px;z-index:10}
-button{padding:12px 22px;font-size:1rem;border:none;border-radius:99px;cursor:pointer;font-weight:600;touch-action:manipulation}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;background:#fff;font-family:-apple-system,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#draw{cursor:crosshair;z-index:2}
+.bar{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.95);padding:12px 20px;border-radius:99px;box-shadow:0 4px 20px rgba(0,0,0,.15);border:1px solid #e2e8f0;display:flex;gap:14px;z-index:10}
+button{padding:12px 24px;font-size:1.05rem;border:none;border-radius:99px;cursor:pointer;font-weight:600;touch-action:manipulation}
 #clr{background:#f1f5f9;color:#334155}#clr:active{background:#cbd5e1}
 #chk{background:#2563eb;color:#fff}#chk:active{background:#1d4ed8}
-#msg{position:fixed;top:calc(16px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:rgba(15,23,42,.9);color:#fff;padding:10px 20px;border-radius:99px;font-size:.95rem;white-space:nowrap;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+#msg{position:fixed;top:24px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.9);color:#fff;padding:12px 24px;border-radius:99px;font-size:1rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
 #msg.on{opacity:1}
 </style>
 </head>
 <body>
 <div id="msg"></div>
-<canvas id="c"></canvas>
+<canvas id="bg"></canvas>
+<canvas id="draw"></canvas>
 <div class="bar"><button id="clr" type="button">Clear</button><button id="chk" type="button">Submit</button></div>
 <script>
-const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 4, THRESHOLD = 0.68;
-const c = document.getElementById("c"), ctx = c.getContext("2d"), msg = document.getElementById("msg");
-let strokes = 0, drawing = false, locked = false, lastW = 0;
+const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 4;
+const bg = document.getElementById("bg"), bctx = bg.getContext("2d");
+const c = document.getElementById("draw"), ctx = c.getContext("2d"), msg = document.getElementById("msg");
+let strokes = 0, drawing = false, locked = false;
 
 const fail = t => { locked = true; msg.textContent = t; msg.classList.add("on"); setTimeout(() => location.reload(), 1200); };
 
-function renderDiagram(targetCtx, w, h, includeEarths) {
-  targetCtx.fillStyle = "#fff";
-  targetCtx.fillRect(0, 0, w, h);
+function getStage() {
+  const s = Math.min((c.width * 0.92) / 800, (c.height * 0.88) / 500);
+  return { s, ox: (c.width - 800 * s) / 2, oy: (c.height - 500 * s) / 2 };
+}
 
-  // Add slight padding on mobile screens so top/bottom Earths stay clear of UI bars
-  const pad = Math.min(w, h) < 600 ? 0.86 : 0.96;
-  const s = Math.min((w * pad) / 800, (h * pad) / 500);
-  const ox = (w - 800 * s) / 2, oy = (h - 500 * s) / 2;
+function drawBackground() {
+  bctx.fillStyle = "#fff";
+  bctx.fillRect(0, 0, bg.width, bg.height);
+  const { s, ox, oy } = getStage();
+  bctx.save();
+  bctx.translate(ox, oy);
+  bctx.scale(s, s);
+  bctx.strokeStyle = "#000";
+  bctx.lineWidth = 4;
+  bctx.lineCap = "round";
 
-  targetCtx.save();
-  targetCtx.translate(ox, oy);
-  targetCtx.scale(s, s);
-  targetCtx.strokeStyle = "#000";
-  targetCtx.lineWidth = 4;
-  targetCtx.lineCap = "round";
-
-  targetCtx.beginPath();
-  targetCtx.ellipse(400, 250, 260, 150, 0, 0, Math.PI * 2);
-  targetCtx.stroke();
+  bctx.beginPath();
+  bctx.ellipse(400, 250, 260, 150, 0, 0, Math.PI * 2);
+  bctx.stroke();
 
   const rays = [[400,175,400,195],[400,305,400,325],[325,250,345,250],[455,250,475,250],[347,197,361,211],[439,289,453,303],[453,197,439,211],[361,289,347,303]];
-  rays.forEach(([x1, y1, x2, y2]) => { targetCtx.beginPath(); targetCtx.moveTo(x1, y1); targetCtx.lineTo(x2, y2); targetCtx.stroke(); });
+  rays.forEach(([x1, y1, x2, y2]) => { bctx.beginPath(); bctx.moveTo(x1, y1); bctx.lineTo(x2, y2); bctx.stroke(); });
 
-  targetCtx.fillStyle = "#fff";
-  targetCtx.beginPath(); targetCtx.arc(400, 250, 42, 0, Math.PI * 2); targetCtx.fill(); targetCtx.stroke();
-
-  if (includeEarths) {
-    [[400,100],[400,400],[140,250],[660,250]].forEach(([ex, ey]) => {
-      targetCtx.beginPath(); targetCtx.arc(ex, ey, 32, 0, Math.PI * 2); targetCtx.fill(); targetCtx.stroke();
-      targetCtx.beginPath(); targetCtx.moveTo(ex - 22, ey + 48); targetCtx.lineTo(ex + 22, ey - 48); targetCtx.stroke();
-    });
-  }
-  targetCtx.restore();
+  bctx.fillStyle = "#fff";
+  bctx.beginPath(); bctx.arc(400, 250, 42, 0, Math.PI * 2); bctx.fill(); bctx.stroke();
+  bctx.restore();
 }
 
-function getStage() {
-  const pad = Math.min(c.width, c.height) < 600 ? 0.86 : 0.96;
-  const s = Math.min((c.width * pad) / 800, (c.height * pad) / 500);
-  const w = 800 * s, h = 500 * s;
-  return { x: (c.width - w) / 2, y: (c.height - h) / 2, w, h };
-}
-
-function analyzeStage(srcCanvas, st, isRef) {
-  const b = document.createElement("canvas"); b.width = 160; b.height = 100;
-  const bx = b.getContext("2d"); bx.fillStyle = "#fff"; bx.fillRect(0, 0, 160, 100);
-  bx.filter = isRef ? "blur(3px)" : "blur(1.8px)";
-  bx.drawImage(srcCanvas, st.x, st.y, st.w, st.h, 0, 0, 160, 100);
-
-  const g = document.createElement("canvas"); g.width = 48; g.height = 30;
-  g.getContext("2d").drawImage(b, 0, 0, 48, 30);
-  const gd = g.getContext("2d").getImageData(0, 0, 48, 30).data, vec = [];
-  let sum = 0;
-  for (let i = 0; i < gd.length; i += 4) {
-    const v = Math.min(1, (1 - (gd[i] + gd[i+1] + gd[i+2]) / 765) * 2.2);
-    vec.push(v); sum += v;
-  }
-  return { vec, density: sum / vec.length };
-}
-
-const refCanvas = document.createElement("canvas"); refCanvas.width = 800; refCanvas.height = 500;
-renderDiagram(refCanvas.getContext("2d"), 800, 500, true);
-const target = analyzeStage(refCanvas, { x: 0, y: 0, w: 800, h: 500 }, true);
-
-function setupCanvas() {
-  const rect = c.getBoundingClientRect();
-  c.width = Math.round(rect.width);
-  c.height = Math.round(rect.height);
-  lastW = c.width;
-  renderDiagram(ctx, c.width, c.height, false);
+function setup() {
+  bg.width = c.width = window.innerWidth;
+  bg.height = c.height = window.innerHeight;
+  drawBackground();
+  ctx.clearRect(0, 0, c.width, c.height);
   strokes = 0;
 }
-setupCanvas();
-window.addEventListener("resize", () => {
-  // Only reset on orientation/width change so mobile address-bar animations don't erase drawings
-  if (!locked && Math.abs(c.getBoundingClientRect().width - lastW) > 10) setupCanvas();
-});
-
-const pos = e => {
-  const r = c.getBoundingClientRect();
-  return { x: e.clientX - r.left, y: e.clientY - r.top };
-};
+setup();
+window.addEventListener("resize", () => { if (!locked) setup(); });
 
 c.addEventListener("pointerdown", e => {
   if (locked || !e.isPrimary) return;
-  c.setPointerCapture(e.pointerId);
   drawing = true;
   strokes++;
-  const p = pos(e);
   ctx.beginPath();
-  ctx.moveTo(p.x, p.y);
+  ctx.moveTo(e.clientX, e.clientY);
 });
 
 c.addEventListener("pointermove", e => {
   if (!drawing || locked || !e.isPrimary) return;
-  const p = pos(e);
-  ctx.lineWidth = Math.max(4, Math.min(c.width, c.height) * 0.009);
+  ctx.lineWidth = e.pointerType === "pen" ? 4 : 6;
   ctx.lineCap = ctx.lineJoin = "round";
   ctx.strokeStyle = "#000";
-  ctx.lineTo(p.x, p.y);
+  ctx.lineTo(e.clientX, e.clientY);
   ctx.stroke();
 });
 
-const endStroke = e => {
-  if (!e.isPrimary) return;
-  drawing = false;
-  ctx.closePath();
-};
-c.addEventListener("pointerup", endStroke);
-c.addEventListener("pointercancel", endStroke);
+const end = e => { if (e.isPrimary) { drawing = false; ctx.closePath(); } };
+c.addEventListener("pointerup", end);
+c.addEventListener("pointercancel", end);
 
-document.getElementById("clr").onclick = () => { if (!locked) setupCanvas(); };
+function verifyDrawing() {
+  const { s, ox, oy } = getStage();
+  const norm = document.createElement("canvas");
+  norm.width = 800; norm.height = 500;
+  norm.getContext("2d").drawImage(c, ox, oy, 800 * s, 500 * s, 0, 0, 800, 500);
+
+  const img = norm.getContext("2d").getImageData(0, 0, 800, 500).data;
+  const earthCenters = [[400, 100], [400, 400], [140, 250], [660, 250]];
+  const hits =;
+  let totalInk = 0, outsideInk = 0;
+
+  for (let y = 0; y < 500; y += 2) {
+    for (let x = 0; x < 800; x += 2) {
+      if (img[(y * 800 + x) * 4 + 3] > 80) {
+        totalInk++;
+        let matched = false;
+        for (let i = 0; i < 4; i++) {
+          const dx = x - earthCenters[i][0], dy = y - earthCenters[i][1];
+          if (dx * dx + dy * dy <= 75 * 75) {
+            hits[i]++;
+            matched = true;
+          }
+        }
+        if (!matched) outsideInk++;
+      }
+    }
+  }
+
+  return hits.every(count => count >= 15) && totalInk > 0 && (outsideInk / totalInk) < 0.35;
+}
+
+document.getElementById("clr").onclick = () => { if (!locked) { ctx.clearRect(0, 0, c.width, c.height); strokes = 0; } };
 document.getElementById("chk").onclick = () => {
   if (locked) return;
-  if (strokes < MIN_STROKES) return fail("Not quite right! Reloading...");
-  const u = analyzeStage(c, getStage(), false);
-  if (u.density > target.density * 1.9) return fail("Too messy! Reloading...");
-  let dot = 0, a = 0, b = 0;
-  for (let i = 0; i < target.vec.length; i++) { dot += target.vec[i] * u.vec[i]; a += target.vec[i] ** 2; b += u.vec[i] ** 2; }
-  const score = dot / (Math.sqrt(a) * Math.sqrt(b));
-  score >= THRESHOLD ? alert("code is " + CODE) : fail("Not quite right! Reloading...");
+  if (strokes < MIN_STROKES) return fail("Draw all 4 Earths & axes! Reloading...");
+  verifyDrawing() ? alert("code is " + CODE) : fail("Not quite right! Reloading...");
 };
 </script>
 </body>
