@@ -2,77 +2,67 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Draw to Unlock</title>
   <style>
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background-color: #f4f6f9;
-      color: #222;
-      max-width: 900px;
-      margin: 2rem auto;
-      padding: 0 1rem;
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
     }
-    h1 {
-      text-align: center;
-      margin-bottom: 1.5rem;
-    }
-    .workspace {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1.5rem;
-    }
-    @media (max-width: 700px) {
-      .workspace {
-        grid-template-columns: 1fr;
-      }
-    }
-    .panel {
-      background: #fff;
-      padding: 1rem;
-      border-radius: 8px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    canvas, #targetPreview {
-      border: 2px solid #333;
-      border-radius: 6px;
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
       background: #ffffff;
-      width: 350px;
-      height: 350px;
-      object-fit: contain;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    #drawCanvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      cursor: crosshair;
       touch-action: none;
     }
-    canvas {
-      cursor: crosshair;
-    }
-    .controls {
-      margin-top: 1rem;
+    .toolbar {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(8px);
+      padding: 10px 16px;
+      border-radius: 999px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+      border: 1px solid #e2e8f0;
       display: flex;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-      justify-content: center;
+      align-items: center;
+      gap: 10px;
+      z-index: 10;
     }
     button {
-      padding: 0.6rem 1.2rem;
-      font-size: 1rem;
+      padding: 10px 18px;
+      font-size: 0.95rem;
       border: none;
-      border-radius: 6px;
+      border-radius: 999px;
       cursor: pointer;
       font-weight: 600;
+      white-space: nowrap;
+      transition: transform 0.1s, background 0.2s;
+    }
+    button:active {
+      transform: scale(0.97);
     }
     #clearBtn {
-      background: #e2e8f0;
-      color: #1e293b;
+      background: #f1f5f9;
+      color: #334155;
     }
     #clearBtn:hover {
-      background: #cbd5e1;
+      background: #e2e8f0;
     }
     #checkBtn {
       background: #2563eb;
-      color: white;
+      color: #ffffff;
     }
     #checkBtn:hover {
       background: #1d4ed8;
@@ -82,99 +72,190 @@
       cursor: not-allowed;
     }
     #status {
-      margin-top: 1.25rem;
-      text-align: center;
-      font-weight: 600;
-      min-height: 1.5rem;
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.85);
+      color: #ffffff;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+      z-index: 10;
+    }
+    #status.visible {
+      opacity: 1;
     }
   </style>
 </head>
 <body>
 
-  <h1>Draw to Unlock</h1>
-
-  <div class="workspace">
-    <!-- Target Image Panel -->
-    <div class="panel">
-      <h3>Target Picture</h3>
-      <img id="targetPreview" src="./image.png" alt="Target picture" />
-      <p style="font-size: 0.85rem; color: #555;">Copy the drawing shown above.</p>
-    </div>
-
-    <!-- User Drawing Panel -->
-    <div class="panel">
-      <h3>Your Drawing</h3>
-      <canvas id="drawCanvas" width="350" height="350"></canvas>
-      <div class="controls">
-        <button id="clearBtn">Clear Canvas</button>
-        <button id="checkBtn" disabled>Loading image...</button>
-      </div>
-    </div>
-  </div>
-
   <div id="status"></div>
+  <canvas id="drawCanvas"></canvas>
+
+  <div class="toolbar">
+    <button id="clearBtn">Clear</button>
+    <button id="checkBtn" disabled>Loading...</button>
+  </div>
 
   <script>
     const SECRET_CODE = "75260986245481";
     const TARGET_IMAGE_PATH = "./image.png";
-    const MATCH_THRESHOLD = 0.65; // 65% similarity required
+    // 0.60 (60%) is ideal when drawing from memory without seeing the picture
+    const MATCH_THRESHOLD = 0.60;
 
     const canvas = document.getElementById("drawCanvas");
     const ctx = canvas.getContext("2d");
-    const targetPreview = document.getElementById("targetPreview");
     const clearBtn = document.getElementById("clearBtn");
     const checkBtn = document.getElementById("checkBtn");
     const statusDiv = document.getElementById("status");
 
-    // Offscreen canvas to process image.png pixels cleanly
-    const targetCanvas = document.createElement("canvas");
-    targetCanvas.width = 350;
-    targetCanvas.height = 350;
-    const tCtx = targetCanvas.getContext("2d");
+    let targetVector = null;
+    let statusTimer = null;
 
-    function resetCanvas() {
+    function showStatus(msg, duration = 3000) {
+      statusDiv.textContent = msg;
+      statusDiv.classList.add("visible");
+      clearTimeout(statusTimer);
+      if (duration > 0) {
+        statusTimer = setTimeout(() => {
+          statusDiv.classList.remove("visible");
+        }, duration);
+      }
+    }
+
+    // Size canvas to fill the entire screen cleanly
+    function resizeCanvas(preserveDrawing = false) {
+      let savedData = null;
+      if (preserveDrawing && canvas.width > 0 && canvas.height > 0) {
+        savedData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      }
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
+      if (savedData) {
+        ctx.putImageData(savedData, 0, 0);
+      }
     }
-    resetCanvas();
+    resizeCanvas(false);
+    window.addEventListener("resize", () => resizeCanvas(true));
 
-    // Load image.png from the same directory
-    const targetImg = new Image();
-    targetImg.onload = () => {
-      tCtx.fillStyle = "#ffffff";
-      tCtx.fillRect(0, 0, 350, 350);
+    // Crops whitespace around a drawing and scales it into a centered 28x28 grid
+    // so drawings match regardless of where on the screen or how big they are drawn!
+    function extractNormalizedFingerprint(sourceCanvas) {
+      const w = sourceCanvas.width;
+      const h = sourceCanvas.height;
+      const sCtx = sourceCanvas.getContext("2d");
+      const data = sCtx.getImageData(0, 0, w, h).data;
 
-      // Fit image proportionally inside 350x350 without stretching
-      const scale = Math.min(350 / targetImg.width, 350 / targetImg.height);
-      const w = targetImg.width * scale;
-      const h = targetImg.height * scale;
-      const x = (350 - w) / 2;
-      const y = (350 - h) / 2;
+      let minX = w, minY = h, maxX = 0, maxY = 0;
+      let hasInk = false;
 
-      tCtx.drawImage(targetImg, x, y, w, h);
+      // Find bounding box of all dark pixels
+      for (let y = 0; y < h; y += 2) {
+        for (let x = 0; x < w; x += 2) {
+          const idx = (y * w + x) * 4;
+          const brightness = (data[idx] + data[idx + 1] + data[idx + 2]) / 3;
+          if (brightness < 230) {
+            hasInk = true;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+
+      if (!hasInk) return null;
+
+      // Add a small padding around the bounding box
+      const pad = 10;
+      minX = Math.max(0, minX - pad);
+      minY = Math.max(0, minY - pad);
+      maxX = Math.min(w, maxX + pad);
+      maxY = Math.min(h, maxY + pad);
+
+      const boxW = Math.max(1, maxX - minX);
+      const boxH = Math.max(1, maxY - minY);
+
+      // Draw cropped shape centered into a 28x28 comparison grid
+      const gridSize = 28;
+      const normCanvas = document.createElement("canvas");
+      normCanvas.width = gridSize;
+      normCanvas.height = gridSize;
+      const nCtx = normCanvas.getContext("2d");
+
+      nCtx.fillStyle = "#ffffff";
+      nCtx.fillRect(0, 0, gridSize, gridSize);
+
+      const scale = Math.min((gridSize - 4) / boxW, (gridSize - 4) / boxH);
+      const drawW = boxW * scale;
+      const drawH = boxH * scale;
+      const offsetX = (gridSize - drawW) / 2;
+      const offsetY = (gridSize - drawH) / 2;
+
+      nCtx.drawImage(
+        sourceCanvas,
+        minX, minY, boxW, boxH,
+        offsetX, offsetY, drawW, drawH
+      );
+
+      const normData = nCtx.getImageData(0, 0, gridSize, gridSize).data;
+      const vector = [];
+      for (let i = 0; i < normData.length; i += 4) {
+        const brightness = (normData[i] + normData[i + 1] + normData[i + 2]) / (3 * 255);
+        vector.push(1 - brightness);
+      }
+      return vector;
+    }
+
+    function compareShapes(vecA, vecB) {
+      if (!vecA || !vecB) return 0;
+      let dot = 0, normA = 0, normB = 0;
+      for (let i = 0; i < vecA.length; i++) {
+        dot += vecA[i] * vecB[i];
+        normA += vecA[i] * vecA[i];
+        normB += vecB[i] * vecB[i];
+      }
+      if (normA === 0 || normB === 0) return 0;
+      return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+    }
+
+    // Load hidden image.png in memory only (never added to the page)
+    const hiddenImg = new Image();
+    hiddenImg.onload = () => {
+      const offscreen = document.createElement("canvas");
+      offscreen.width = hiddenImg.width;
+      offscreen.height = hiddenImg.height;
+      const oCtx = offscreen.getContext("2d");
+      oCtx.fillStyle = "#ffffff";
+      oCtx.fillRect(0, 0, offscreen.width, offscreen.height);
+      oCtx.drawImage(hiddenImg, 0, 0);
+
+      targetVector = extractNormalizedFingerprint(offscreen);
       checkBtn.disabled = false;
-      checkBtn.textContent = "Verify Drawing";
+      checkBtn.textContent = "Submit Drawing";
     };
 
-    targetImg.onerror = () => {
-      statusDiv.style.color = "#dc2626";
-      statusDiv.textContent = "Error: Could not find image.png in the same directory.";
-      checkBtn.textContent = "Missing image.png";
+    hiddenImg.onerror = () => {
+      showStatus("Error: image.png not found in repository.", 0);
+      checkBtn.textContent = "Unavailable";
     };
 
-    targetImg.src = TARGET_IMAGE_PATH;
+    hiddenImg.src = TARGET_IMAGE_PATH;
 
-    // Drawing logic (Mouse & Touch)
+    // Drawing controls (Mouse & Touch)
     let isDrawing = false;
 
     function getCoords(e) {
-      const rect = canvas.getBoundingClientRect();
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-      return {
-        x: (clientX - rect.left) * (canvas.width / rect.width),
-        y: (clientY - rect.top) * (canvas.height / rect.height)
-      };
+      return { x: clientX, y: clientY };
     }
 
     function startDraw(e) {
@@ -188,8 +269,9 @@
       if (!isDrawing) return;
       e.preventDefault();
       const { x, y } = getCoords(e);
-      ctx.lineWidth = 8;
+      ctx.lineWidth = Math.max(6, Math.min(window.innerWidth, window.innerHeight) * 0.012);
       ctx.lineCap = "round";
+      ctx.lineJoin = "round";
       ctx.strokeStyle = "#000000";
       ctx.lineTo(x, y);
       ctx.stroke();
@@ -210,53 +292,23 @@
     canvas.addEventListener("touchend", stopDraw);
 
     clearBtn.addEventListener("click", () => {
-      resetCanvas();
-      statusDiv.textContent = "";
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      statusDiv.classList.remove("visible");
     });
 
-    // Convert image into a 25x25 ink-density grid
-    function getShapeFingerprint(sourceCanvas) {
-      const gridSize = 25;
-      const small = document.createElement("canvas");
-      small.width = gridSize;
-      small.height = gridSize;
-      const sCtx = small.getContext("2d");
-      sCtx.drawImage(sourceCanvas, 0, 0, gridSize, gridSize);
-
-      const imgData = sCtx.getImageData(0, 0, gridSize, gridSize).data;
-      const vector = [];
-      for (let i = 0; i < imgData.length; i += 4) {
-        const brightness = (imgData[i] + imgData[i + 1] + imgData[i + 2]) / (3 * 255);
-        vector.push(1 - brightness);
-      }
-      return vector;
-    }
-
-    // Cosine similarity between target and user drawing
-    function compareShapes(vecA, vecB) {
-      let dot = 0, normA = 0, normB = 0;
-      for (let i = 0; i < vecA.length; i++) {
-        dot += vecA[i] * vecB[i];
-        normA += vecA[i] * vecA[i];
-        normB += vecB[i] * vecB[i];
-      }
-      if (normA === 0 || normB === 0) return 0;
-      return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-    }
-
     checkBtn.addEventListener("click", () => {
-      const targetVec = getShapeFingerprint(targetCanvas);
-      const userVec = getShapeFingerprint(canvas);
-      const similarity = compareShapes(targetVec, userVec);
-      const percent = Math.round(similarity * 100);
+      const userVector = extractNormalizedFingerprint(canvas);
+      if (!userVector) {
+        showStatus("Draw something first!");
+        return;
+      }
 
+      const similarity = compareShapes(targetVector, userVector);
       if (similarity >= MATCH_THRESHOLD) {
-        statusDiv.style.color = "green";
-        statusDiv.textContent = `Match! (${percent}% similar)`;
         alert(`code is ${SECRET_CODE}`);
       } else {
-        statusDiv.style.color = "#dc2626";
-        statusDiv.textContent = `Not quite close enough (${percent}% match — need ${Math.round(MATCH_THRESHOLD * 100)}%).`;
+        showStatus("Not quite right — clear and try again!");
       }
     });
   </script>
