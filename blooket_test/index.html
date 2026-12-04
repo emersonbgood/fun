@@ -22,38 +22,55 @@ button{padding:10px 18px;font-size:.95rem;border:none;border-radius:99px;cursor:
 <div class="bar"><button id="clr">Clear</button><button id="chk">Submit</button></div>
 <script>
 const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 4, THRESHOLD = 0.68;
-
-// Base starter SVG (Orbit + Sun + Rays) shown when page loads
-const BASE_SVG = `<svg xmlns="http://w3.org" viewBox="0 0 800 500" width="800" height="500"><rect width="800" height="500" fill="#fff"/><ellipse cx="400" cy="250" rx="260" ry="150" fill="none" stroke="#000" stroke-width="4"/><g stroke="#000" stroke-width="4" stroke-linecap="round"><line x1="400" y1="175" x2="400" y2="195"/><line x1="400" y1="305" x2="400" y2="325"/><line x1="325" y1="250" x2="345" y2="250"/><line x1="455" y1="250" x2="475" y2="250"/><line x1="347" y1="197" x2="361" y2="211"/><line x1="439" y1="289" x2="453" y2="303"/><line x1="453" y1="197" x2="439" y2="211"/><line x1="361" y1="289" x2="347" y2="303"/><circle cx="400" cy="250" r="42" fill="#fff"/></g></svg>`;
-
-// Full target SVG (Orbit + Sun + Rays + 4 Tilted Earths)
-const FULL_SVG = `<svg xmlns="http://w3.org" viewBox="0 0 800 500" width="800" height="500"><rect width="800" height="500" fill="#fff"/><ellipse cx="400" cy="250" rx="260" ry="150" fill="none" stroke="#000" stroke-width="4"/><g stroke="#000" stroke-width="4" stroke-linecap="round"><line x1="400" y1="175" x2="400" y2="195"/><line x1="400" y1="305" x2="400" y2="325"/><line x1="325" y1="250" x2="345" y2="250"/><line x1="455" y1="250" x2="475" y2="250"/><line x1="347" y1="197" x2="361" y2="211"/><line x1="439" y1="289" x2="453" y2="303"/><line x1="453" y1="197" x2="439" y2="211"/><line x1="361" y1="289" x2="347" y2="303"/><circle cx="400" cy="250" r="42" fill="#fff"/></g><g stroke="#000" stroke-width="4" stroke-linecap="round"><g transform="translate(400,100)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(400,400)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(140,250)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g><g transform="translate(660,250)"><circle r="32" fill="#fff"/><line x1="-22" y1="48" x2="22" y2="-48"/></g></g></svg>`;
-
 const c = document.getElementById("c"), ctx = c.getContext("2d"), msg = document.getElementById("msg");
-let baseImg = new Image(), fullImg = new Image(), target = null, strokes = 0, drawing = false, locked = false;
+let strokes = 0, drawing = false, locked = false;
 
-const failAndReload = text => {
-  locked = true;
-  msg.textContent = text;
-  msg.classList.add("on");
-  setTimeout(() => location.reload(), 1200);
-};
+const fail = t => { locked = true; msg.textContent = t; msg.classList.add("on"); setTimeout(() => location.reload(), 1200); };
 
-// Calculate exact box where the 800x500 SVG fits centered on screen
+// Draws either the starter diagram (orbit + sun + rays) or full target (+ 4 tilted Earths) directly on any canvas
+function renderDiagram(targetCtx, w, h, includeEarths) {
+  targetCtx.fillStyle = "#fff";
+  targetCtx.fillRect(0, 0, w, h);
+
+  const s = Math.min(w / 800, h / 500);
+  const ox = (w - 800 * s) / 2, oy = (h - 500 * s) / 2;
+
+  targetCtx.save();
+  targetCtx.translate(ox, oy);
+  targetCtx.scale(s, s);
+  targetCtx.strokeStyle = "#000";
+  targetCtx.lineWidth = 4;
+  targetCtx.lineCap = "round";
+
+  // Elliptical Orbit
+  targetCtx.beginPath();
+  targetCtx.ellipse(400, 250, 260, 150, 0, 0, Math.PI * 2);
+  targetCtx.stroke();
+
+  // Sun Rays
+  const rays = [[400,175,400,195],[400,305,400,325],[325,250,345,250],[455,250,475,250],[347,197,361,211],[439,289,453,303],[453,197,439,211],[361,289,347,303]];
+  rays.forEach(([x1, y1, x2, y2]) => { targetCtx.beginPath(); targetCtx.moveTo(x1, y1); targetCtx.lineTo(x2, y2); targetCtx.stroke(); });
+
+  // Sun Circle
+  targetCtx.fillStyle = "#fff";
+  targetCtx.beginPath(); targetCtx.arc(400, 250, 42, 0, Math.PI * 2); targetCtx.fill(); targetCtx.stroke();
+
+  // 4 Tilted Earths + Axis Lines (for reference comparison only)
+  if (includeEarths) {
+    [[400,100],[400,400],[140,250],[660,250]].forEach(([ex, ey]) => {
+      targetCtx.beginPath(); targetCtx.arc(ex, ey, 32, 0, Math.PI * 2); targetCtx.fill(); targetCtx.stroke();
+      targetCtx.beginPath(); targetCtx.moveTo(ex - 22, ey + 48); targetCtx.lineTo(ex + 22, ey - 48); targetCtx.stroke();
+    });
+  }
+  targetCtx.restore();
+}
+
 function getStage() {
   const s = Math.min(c.width / 800, c.height / 500);
   const w = 800 * s, h = 500 * s;
   return { x: (c.width - w) / 2, y: (c.height - h) / 2, w, h };
 }
 
-function drawBase() {
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, c.width, c.height);
-  const st = getStage();
-  if (baseImg.complete && baseImg.naturalWidth) ctx.drawImage(baseImg, st.x, st.y, st.w, st.h);
-}
-
-// Convert the 800x500 stage area into a normalized 48x30 blurred comparison grid
 function analyzeStage(srcCanvas, st, isRef) {
   const b = document.createElement("canvas"); b.width = 160; b.height = 100;
   const bx = b.getContext("2d"); bx.fillStyle = "#fff"; bx.fillRect(0, 0, 160, 100);
@@ -71,27 +88,25 @@ function analyzeStage(srcCanvas, st, isRef) {
   return { vec, density: sum / vec.length };
 }
 
-function init() {
-  c.width = innerWidth; c.height = innerHeight;
-  drawBase();
-  const o = document.createElement("canvas"); o.width = 800; o.height = 500;
-  o.getContext("2d").drawImage(fullImg, 0, 0);
-  target = analyzeStage(o, { x: 0, y: 0, w: 800, h: 500 }, true);
-}
+// Build reference fingerprint immediately (synchronous, zero image loading)
+const refCanvas = document.createElement("canvas"); refCanvas.width = 800; refCanvas.height = 500;
+renderDiagram(refCanvas.getContext("2d"), 800, 500, true);
+const target = analyzeStage(refCanvas, { x: 0, y: 0, w: 800, h: 500 }, true);
 
-let loaded = 0;
-const onReady = () => { if (++loaded === 2) init(); };
-baseImg.onload = onReady;
-fullImg.onload = onReady;
-baseImg.src = "data:image/svg+xml;base64," + btoa(BASE_SVG);
-fullImg.src = "data:image/svg+xml;base64," + btoa(FULL_SVG);
-onresize = () => { if (!locked) { c.width = innerWidth; c.height = innerHeight; drawBase(); strokes = 0; } };
+function setupCanvas() {
+  c.width = window.innerWidth;
+  c.height = window.innerHeight;
+  renderDiagram(ctx, c.width, c.height, false);
+  strokes = 0;
+}
+setupCanvas();
+window.addEventListener("resize", () => { if (!locked) setupCanvas(); });
 
 const pos = e => ({ x: e.touches ? e.touches[0].clientX : e.clientX, y: e.touches ? e.touches[0].clientY : e.clientY });
 const start = e => { if (locked) return; drawing = true; strokes++; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
 const move = e => {
   if (!drawing || locked) return; e.preventDefault(); const p = pos(e);
-  ctx.lineWidth = Math.max(4, Math.min(innerWidth, innerHeight) * .008);
+  ctx.lineWidth = Math.max(4, Math.min(c.width, c.height) * .008);
   ctx.lineCap = ctx.lineJoin = "round"; ctx.strokeStyle = "#000";
   ctx.lineTo(p.x, p.y); ctx.stroke();
 };
@@ -100,16 +115,16 @@ const end = () => { drawing = false; ctx.closePath(); };
 c.onmousedown = start; c.onmousemove = move; c.onmouseup = c.onmouseleave = end;
 c.ontouchstart = start; c.ontouchmove = move; c.ontouchend = end;
 
-document.getElementById("clr").onclick = () => { if (!locked) { drawBase(); strokes = 0; } };
+document.getElementById("clr").onclick = () => { if (!locked) setupCanvas(); };
 document.getElementById("chk").onclick = () => {
   if (locked) return;
-  if (strokes < MIN_STROKES) return failAndReload("Not quite right! Reloading...");
+  if (strokes < MIN_STROKES) return fail("Not quite right! Reloading...");
   const u = analyzeStage(c, getStage(), false);
-  if (u.density > target.density * 1.9) return failAndReload("Too messy! Reloading...");
+  if (u.density > target.density * 1.9) return fail("Too messy! Reloading...");
   let dot = 0, a = 0, b = 0;
   for (let i = 0; i < target.vec.length; i++) { dot += target.vec[i] * u.vec[i]; a += target.vec[i] ** 2; b += u.vec[i] ** 2; }
   const score = dot / (Math.sqrt(a) * Math.sqrt(b));
-  score >= THRESHOLD ? alert("code is " + CODE) : failAndReload("Not quite right! Reloading...");
+  score >= THRESHOLD ? alert("code is " + CODE) : fail("Not quite right! Reloading...");
 };
 </script>
 </body>
