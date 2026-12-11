@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Draw to Unlock</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{width:100%;height:100%;overflow:hidden;overscroll-behavior:none;touch-action:none;background:#fff;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#draw{cursor:crosshair;z-index:2}
+.bar{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.95);padding:12px 20px;border-radius:99px;box-shadow:0 4px 20px rgba(0,0,0,.15);border:1px solid #e2e8f0;display:flex;gap:14px;z-index:10}
+button{padding:11px 22px;font-size:1rem;border:none;border-radius:99px;cursor:pointer;font-weight:600;touch-action:manipulation;transition:background .15s}
+#clr{background:#f1f5f9;color:#334155}#clr:hover,#clr:active{background:#e2e8f0}
+#chk{background:#2563eb;color:#fff}#chk:hover,#chk:active{background:#1d4ed8}
+#msg{position:fixed;top:24px;left:50%;transform:translateX(-50%);background:rgba(15,23,42,.9);color:#fff;padding:11px 22px;border-radius:99px;font-size:.95rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:10}
+#msg.on{opacity:1}
+</style>
+</head>
+<body>
+<div id="msg"></div>
+<canvas id="bg"></canvas>
+<canvas id="draw"></canvas>
+<div class="bar"><button id="clr" type="button">Clear</button><button id="chk" type="button">Submit</button></div>
+<script>
+const CODE = atob("NzUyNjA5ODYyNDU0ODE="), MIN_STROKES = 5;
+const bg = document.getElementById("bg"), bctx = bg.getContext("2d");
+const c = document.getElementById("draw"), ctx = c.getContext("2d"), msg = document.getElementById("msg");
+let strokes = 0, drawing = false, locked = false;
+
+const fail = t => { locked = true; msg.textContent = t; msg.classList.add("on"); setTimeout(() => location.reload(), 1200); };
+
+function getStage() {
+  const s = Math.min((c.width * 0.92) / 800, (c.height * 0.88) / 500);
+  return { s, ox: (c.width - 800 * s) / 2, oy: (c.height - 500 * s) / 2 };
+}
+
+function drawBackground() {
+  bctx.fillStyle = "#fff";
+  bctx.fillRect(0, 0, bg.width, bg.height);
+  const { s, ox, oy } = getStage();
+  bctx.save();
+  bctx.translate(ox, oy);
+  bctx.scale(s, s);
+  bctx.strokeStyle = "#000";
+  bctx.lineWidth = 4;
+  bctx.lineCap = "round";
+
+  // Earth's Orbit
+  bctx.beginPath();
+  bctx.ellipse(400, 250, 260, 150, 0, 0, Math.PI * 2);
+  bctx.stroke();
+
+  // Sun's Rays only (no center circle)
+  const rays = [
+    {x1:400,y1:175,x2:400,y2:195},{x1:400,y1:305,x2:400,y2:325},
+    {x1:325,y1:250,x2:345,y2:250},{x1:455,y1:250,x2:475,y2:250},
+    {x1:347,y1:197,x2:361,y2:211},{x1:439,y1:289,x2:453,y2:303},
+    {x1:453,y1:197,x2:439,y2:211},{x1:361,y1:289,x2:347,y2:303}
+  ];
+  rays.forEach(r => { bctx.beginPath(); bctx.moveTo(r.x1, r.y1); bctx.lineTo(r.x2, r.y2); bctx.stroke(); });
+
+  bctx.restore();
+}
+
+function setup() {
+  bg.width = c.width = window.innerWidth;
+  bg.height = c.height = window.innerHeight;
+  drawBackground();
+  ctx.clearRect(0, 0, c.width, c.height);
+  strokes = 0;
+}
+setup();
+window.addEventListener("resize", () => { if (!locked) setup(); });
+
+c.addEventListener("pointerdown", e => {
+  if (locked || !e.isPrimary) return;
+  if (e.pointerType === "mouse" && e.button !== 0) return;
+  drawing = true;
+  strokes++;
+  ctx.beginPath();
+  ctx.moveTo(e.clientX, e.clientY);
+});
+
+c.addEventListener("pointermove", e => {
+  if (!drawing || locked || !e.isPrimary) return;
+  ctx.lineWidth = e.pointerType === "touch" ? 6 : 4;
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.strokeStyle = "#000";
+  ctx.lineTo(e.clientX, e.clientY);
+  ctx.stroke();
+});
+
+const end = e => { if (e.isPrimary) { drawing = false; ctx.closePath(); } };
+c.addEventListener("pointerup", end);
+c.addEventListener("pointercancel", end);
+c.addEventListener("pointerleave", end);
+
+function verifyDrawing() {
+  const { s, ox, oy } = getStage();
+  const norm = document.createElement("canvas");
+  norm.width = 800; norm.height = 500;
+  norm.getContext("2d").drawImage(c, ox, oy, 800 * s, 500 * s, 0, 0, 800, 500);
+
+  const img = norm.getContext("2d").getImageData(0, 0, 800, 500).data;
+  // 5 required zones: Center Sun + 4 Earth positions
+  const targets = [
+    {x:400,y:250,r:60},
+    {x:400,y:100,r:75},
+    {x:400,y:400,r:75},
+    {x:140,y:250,r:75},
+    {x:660,y:250,r:75}
+  ];
+  const hits = new Array(5).fill(0);
+  let totalInk = 0, outsideInk = 0;
+
+  for (let y = 0; y < 500; y += 2) {
+    for (let x = 0; x < 800; x += 2) {
+      if (img[(y * 800 + x) * 4 + 3] > 80) {
+        totalInk++;
+        let matched = false;
+        for (let i = 0; i < targets.length; i++) {
+          const t = targets.at(i);
+          const dx = x - t.x, dy = y - t.y;
+          if (dx * dx + dy * dy <= t.r * t.r) {
+            hits[i]++;
+            matched = true;
+          }
+        }
+        if (!matched) outsideInk++;
+      }
+    }
+  }
+
+  return hits.every(count => count >= 15) && totalInk > 0 && (outsideInk / totalInk) < 0.35;
+}
+
+document.getElementById("clr").onclick = () => { if (!locked) { ctx.clearRect(0, 0, c.width, c.height); strokes = 0; } };
+document.getElementById("chk").onclick = () => {
+  if (locked) return;
+  if (strokes < MIN_STROKES) return fail("Draw the Sun & all 4 Earths! Reloading...");
+  verifyDrawing() ? alert("code is " + CODE) : fail("Not quite right! Reloading...");
+};
+</script>
+</body>
+</html>
